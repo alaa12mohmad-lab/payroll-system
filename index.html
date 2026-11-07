@@ -180,7 +180,7 @@ function analyzeRow(row,employees,projects,existingAtt,cfg){
   var isFri=isFriday(dateRaw); // هل التاريخ يوم جمعة؟
   var cost=0;
   if(emp.type==="salary"){
-    var dr=(emp.baseSalary||0)/(cfg.daysPerMonth||30);
+    var dr=(emp.baseSalary||0)/(emp.daysPerMonth||cfg.daysPerMonth||30);
     var hr2=dr/(emp.hoursPerDay||8);
     var otH=emp.overtimeRate>0?emp.overtimeRate:rn(hr2*(cfg.overtimeMultiplier||1.5));
     if(isAbs){
@@ -222,7 +222,7 @@ function attValidate(emp,date,status,overtime,hours,friHours,fM,fY,cfg){
   if(emp.type==="salary"){
     const ot=Number(overtime)||0;
     const base=emp.hoursPerDay||8;
-    const dr=(emp.baseSalary||0)/(cfg.daysPerMonth||30);
+    const dr=(emp.baseSalary||0)/(emp.daysPerMonth||cfg.daysPerMonth||30);
     const hr=dr/base;
     const otHr=emp.overtimeRate&&emp.overtimeRate>0?emp.overtimeRate:rn(hr*(cfg.overtimeMultiplier||1.5));
 
@@ -266,7 +266,7 @@ function attValidate(emp,date,status,overtime,hours,friHours,fM,fY,cfg){
 function attCost(emp,status,overtime,hours,friHours,cfg){
   if(!emp)return 0;
   if(emp.type==="salary"){
-    const dr=(emp.baseSalary||0)/(cfg.daysPerMonth||30);
+    const dr=(emp.baseSalary||0)/(emp.daysPerMonth||cfg.daysPerMonth||30);
     const hr=dr/(emp.hoursPerDay||8);
     const otHr=emp.overtimeRate&&emp.overtimeRate>0?emp.overtimeRate:rn(hr*(cfg.overtimeMultiplier||1.5));
     if(status==="friday"||status==="fri_absent"){const fh=Number(friHours)||0;return rn(fh*otHr)}
@@ -412,8 +412,9 @@ const snap=recs.length>0&&recs[0]._snap?recs[0]._snap:null;
 const effSalary=snap?.baseSalary??emp.baseSalary;
 const effHPD=snap?.hoursPerDay??emp.hoursPerDay??8;
 const effOTRate=snap?.overtimeRate??emp.overtimeRate;
-// أيام الشهر — خاص بكل شهر على حدة
-const dr=effSalary/(mDays||30);
+const effDays=snap?.daysPerMonth??emp.daysPerMonth;
+// أيام الشهر — للموظف أولاً، ثم إعداد الشهر
+const dr=effSalary/((effDays&&effDays>0?effDays:mDays)||30);
 const hr=dr/(effHPD||8);
 const otHr=effOTRate&&effOTRate>0?effOTRate:rn(hr*(cfg.overtimeMultiplier||1.5));
 // ── حساب أيام الإجازة — paid/unpaid محفوظة في السجل وقت التسجيل ──
@@ -554,7 +555,7 @@ const doFinalSave=()=>{
   const isFri=isFriday(fm.date);
   // حفظ لقطة الأسعار وقت التسجيل — لمنع تأثير تغيير الراتب على الأشهر السابقة
   const rateSnap=emp.type==="salary"
-    ?{baseSalary:emp.baseSalary,overtimeRate:emp.overtimeRate,hoursPerDay:emp.hoursPerDay}
+    ?{baseSalary:emp.baseSalary,overtimeRate:emp.overtimeRate,hoursPerDay:emp.hoursPerDay,daysPerMonth:emp.daysPerMonth||0}
     :{hourlyRate:emp.hourlyRate};
   up(d=>{let r;if(emp.type==="salary"){if(isFri){const fh=fm.status==="absent"?-1:(fm.friHours===""?emp.hoursPerDay||8:Number(fm.friHours));r={id:ei||gid(),employeeId:fm.employeeId,date:fm.date,projectId:fm.projectId,status:fm.status==="absent"?"fri_absent":"friday",overtime:0,hours:0,baseHours:0,friHours:fh<0?0:fh,_snap:rateSnap}}else if(fm.status==="leave"){r={id:ei||gid(),employeeId:fm.employeeId,date:fm.date,projectId:fm.projectId,status:"leave",overtime:0,hours:emp.hoursPerDay||8,baseHours:emp.hoursPerDay||8,friHours:0,_snap:rateSnap}}else{r={id:ei||gid(),employeeId:fm.employeeId,date:fm.date,projectId:fm.projectId,status:fm.status,overtime:fm.status==="present"?Number(fm.overtime)||0:0,hours:emp.hoursPerDay||8,baseHours:emp.hoursPerDay||8,friHours:0,_snap:rateSnap}}}else{r={id:ei||gid(),employeeId:fm.employeeId,date:fm.date,projectId:fm.projectId,status:"present",overtime:0,hours:Number(fm.hours)||0,baseHours:0,friHours:0,_snap:rateSnap}}if(ei){const i=d.attendance.findIndex(a=>a.id===ei);if(i>=0)d.attendance[i]=r}else d.attendance.push(r)});
   addLog(ei?"تعديل دوام":"إضافة دوام",emp.name+" — "+fd(fm.date));
@@ -990,13 +991,13 @@ return <div key={bk.key} style={{display:"flex",justifyContent:"space-between",a
 </div>
 
 };
-const Emp=()=>{const[sh,setSh]=useState(false);const[fm,setFm]=useState({name:"",type:"salary",baseSalary:"",hourlyRate:"",hoursPerDay:"8",overtimeRate:"",startDate:""});const[ei,setEi]=useState(null);const eRef=useRef();const[srch,setSrch]=useState("");const[histEmp,setHistEmp]=useState(null);
+const Emp=()=>{const[sh,setSh]=useState(false);const[fm,setFm]=useState({name:"",type:"salary",baseSalary:"",hourlyRate:"",hoursPerDay:"8",overtimeRate:"",daysPerMonth:"",startDate:""});const[ei,setEi]=useState(null);const eRef=useRef();const[srch,setSrch]=useState("");const[histEmp,setHistEmp]=useState(null);
 const[rateModal,setRateModal]=useState(null);const[rateFrom,setRateFrom]=useState("current");const[rateCM,setRateCM]=useState(fM);const[rateCY,setRateCY]=useState(fY);const[rateReason,setRateReason]=useState("");const[allowEmp,setAllowEmp]=useState(null);const[allowFm,setAllowFm]=useState({name:"",amount:"",type:"permanent",month:String(fY)+"-"+String(fM).padStart(2,"0"),from:String(fY)+"-"+String(fM).padStart(2,"0"),months:"3"});const[leaveEmp,setLeaveEmp]=useState(null);const[leaveAdd,setLeaveAdd]=useState("");const[leaveTab,setLeaveTab]=useState("register");const[leaveFr,setLeaveFr]=useState("");const[leaveTo,setLeaveTo]=useState("");const[leavePreview,setLeavePreview]=useState(null);
-const cls=()=>{setFm({name:"",type:"salary",baseSalary:"",hourlyRate:"",hoursPerDay:"8",overtimeRate:""});setEi(null);setSh(false);setRateModal(null)};
+const cls=()=>{setFm({name:"",type:"salary",baseSalary:"",hourlyRate:"",hoursPerDay:"8",overtimeRate:"",daysPerMonth:""});setEi(null);setSh(false);setRateModal(null)};
 
 // حفظ الموظف مع سجل السعر التاريخي
 const commitEmp=(snap)=>{
-up(d=>{const eD={id:ei||gid(),name:fm.name.trim(),type:fm.type,baseSalary:fm.type==="salary"?Number(fm.baseSalary)||0:0,hourlyRate:fm.type==="hourly"?Number(fm.hourlyRate)||0:0,hoursPerDay:fm.type==="salary"?Number(fm.hoursPerDay)||8:0,overtimeRate:fm.type==="salary"&&fm.overtimeRate?Number(fm.overtimeRate)||0:0,startDate:fm.startDate||""};
+up(d=>{const eD={id:ei||gid(),name:fm.name.trim(),type:fm.type,baseSalary:fm.type==="salary"?Number(fm.baseSalary)||0:0,hourlyRate:fm.type==="hourly"?Number(fm.hourlyRate)||0:0,hoursPerDay:fm.type==="salary"?Number(fm.hoursPerDay)||8:0,overtimeRate:fm.type==="salary"&&fm.overtimeRate?Number(fm.overtimeRate)||0:0,daysPerMonth:fm.type==="salary"&&fm.daysPerMonth?Number(fm.daysPerMonth)||0:0,startDate:fm.startDate||""};
 if(ei){const i=d.employees.findIndex(x=>x.id===ei);if(i>=0){const old=d.employees[i];eD.rateHistory=[...(old.rateHistory||[])];
 if(snap){// احفظ السعر القديم كنقطة أساسية أولى إن لم يكن موجوداً
 if(!eD.rateHistory.some(function(h){return h.from<snap.from})){eD.rateHistory.push({from:"2000-01",baseSalary:old.baseSalary||0,hourlyRate:old.hourlyRate||0,overtimeRate:old.overtimeRate||0,hoursPerDay:old.hoursPerDay||8})}
@@ -1033,9 +1034,9 @@ const impE=async e=>{const f=e.target.files[0];if(!f)return;e.target.value="";tr
 const fltEmps=(emps)=>srch.trim()?emps.filter(e=>e.name.includes(srch.trim())):emps;
 const EmpT=({emps,type})=>{const fe=fltEmps(emps);return <div style={C({borderRight:"4px solid "+(type==="salary"?T.pr:T.og)})}><h3 style={{fontSize:16,fontWeight:700,marginBottom:16}}>{type==="salary"?"💼 راتب":"⏰ ساعة"} ({fe.length}{fe.length!==emps.length?"/"+emps.length:""})</h3>
 {fe.length===0?<p style={{color:T.tm,textAlign:"center",padding:20}}>{srch?"لا نتائج":"لا يوجد"}</p>:<div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"separate",borderSpacing:0}}>
-<thead><tr><th style={TH}>#</th><th style={TH}>الاسم</th><th style={TH}>{type==="salary"?"الراتب":"سعر الساعة"}</th>{type==="salary"&&<th style={TH}>ساعات/يوم</th>}{type==="salary"&&<th style={TH}>سعر الإضافي</th>}<th style={TH}>إجراءات</th></tr></thead>
-<tbody>{fe.map((e,i)=><tr key={e.id}><td style={TD}>{i+1}</td><td style={{...TD,fontWeight:700}}>{srch.trim()?<span dangerouslySetInnerHTML={{__html:e.name.replace(new RegExp(srch.trim(),"g"),"<mark style='background:"+T.og+"40;color:"+T.og+";border-radius:3px;padding:0 2px'>$&</mark>")}}/>:e.name}</td><td style={{...TD,fontWeight:600}}>{type==="salary"?e.baseSalary?.toLocaleString():e.hourlyRate} {cfg.currency}</td>{type==="salary"&&<td style={TD}>{e.hoursPerDay||8}</td>}{type==="salary"&&<td style={TD}>{e.overtimeRate&&e.overtimeRate>0?<span style={{color:T.og,fontWeight:700}}>✏️ {e.overtimeRate} {cfg.currency}/س</span>:<span style={{color:T.tm,fontSize:11}}>⚙️ تلقائي</span>}</td>}
-<td style={TD}><div style={{display:"flex",gap:6,flexWrap:"wrap"}}><button style={B(T.bk,false,"sm")} onClick={()=>setHistEmp(Object.assign({},e,{allowances:getActiveAllowances(e,fY,fM)}))} title="السجل التاريخي">📋</button>{e.type==="salary"&&<button style={B(T.ac,false,"sm")} onClick={()=>setAllowEmp(e)} title="البدلات">💰</button>}{e.type==="salary"&&<button style={{...B(T.bk,false,"sm"),background:T.bk+"22",border:"1px solid "+T.bk+"60",color:T.bk}} onClick={()=>{setLeaveEmp(e);setLeaveAdd("")}} title="رصيد الإجازة">🏖️ {e.leaveBalance||0}</button>}<button style={B(T.pr,false,"sm")} onClick={()=>{setFm({name:e.name,type:e.type,baseSalary:String(e.baseSalary||""),hourlyRate:String(e.hourlyRate||""),hoursPerDay:String(e.hoursPerDay||8),overtimeRate:String(e.overtimeRate||""),startDate:e.startDate||""});setEi(e.id);setSh(true)}}>✏️</button><button style={B(T.rd,false,"sm")} onClick={()=>{if(window.confirm("⚠️ أرشفة "+e.name+"؟\nسيتم نقله إلى الأرشيف مع الاحتفاظ بكل بياناته.\n(استخدم «حذف نهائي» من الأرشيف لإزالته نهائياً)")){up(d=>{if(!d.archivedEmployees)d.archivedEmployees=[];d.archivedEmployees.push({...e,_archivedAt:new Date().toISOString()});d.employees=d.employees.filter(x=>x.id!==e.id)});addLog("أرشفة موظف",e.name);nt("تم أرشفة "+e.name+" 📦")}}}>📦</button></div></td></tr>)}</tbody></table></div>}</div>};
+<thead><tr><th style={TH}>#</th><th style={TH}>الاسم</th><th style={TH}>{type==="salary"?"الراتب":"سعر الساعة"}</th>{type==="salary"&&<th style={TH}>ساعات/يوم</th>}{type==="salary"&&<th style={TH}>📆 أيام/شهر</th>}{type==="salary"&&<th style={TH}>سعر الإضافي</th>}<th style={TH}>إجراءات</th></tr></thead>
+<tbody>{fe.map((e,i)=><tr key={e.id}><td style={TD}>{i+1}</td><td style={{...TD,fontWeight:700}}>{srch.trim()?<span dangerouslySetInnerHTML={{__html:e.name.replace(new RegExp(srch.trim(),"g"),"<mark style='background:"+T.og+"40;color:"+T.og+";border-radius:3px;padding:0 2px'>$&</mark>")}}/>:e.name}</td><td style={{...TD,fontWeight:600}}>{type==="salary"?e.baseSalary?.toLocaleString():e.hourlyRate} {cfg.currency}</td>{type==="salary"&&<td style={TD}>{e.hoursPerDay||8}</td>}{type==="salary"&&<td style={TD}>{e.daysPerMonth&&e.daysPerMonth>0?<span style={{color:T.pr,fontWeight:700}}>{e.daysPerMonth} يوم</span>:<span style={{color:T.tm,fontSize:11}}>⚙️ {mDays||30}</span>}</td>}{type==="salary"&&<td style={TD}>{e.overtimeRate&&e.overtimeRate>0?<span style={{color:T.og,fontWeight:700}}>✏️ {e.overtimeRate} {cfg.currency}/س</span>:<span style={{color:T.tm,fontSize:11}}>⚙️ تلقائي</span>}</td>}
+<td style={TD}><div style={{display:"flex",gap:6,flexWrap:"wrap"}}><button style={B(T.bk,false,"sm")} onClick={()=>setHistEmp(Object.assign({},e,{allowances:getActiveAllowances(e,fY,fM)}))} title="السجل التاريخي">📋</button>{e.type==="salary"&&<button style={B(T.ac,false,"sm")} onClick={()=>setAllowEmp(e)} title="البدلات">💰</button>}{e.type==="salary"&&<button style={{...B(T.bk,false,"sm"),background:T.bk+"22",border:"1px solid "+T.bk+"60",color:T.bk}} onClick={()=>{setLeaveEmp(e);setLeaveAdd("")}} title="رصيد الإجازة">🏖️ {e.leaveBalance||0}</button>}<button style={B(T.pr,false,"sm")} onClick={()=>{setFm({name:e.name,type:e.type,baseSalary:String(e.baseSalary||""),hourlyRate:String(e.hourlyRate||""),hoursPerDay:String(e.hoursPerDay||8),overtimeRate:String(e.overtimeRate||""),daysPerMonth:String(e.daysPerMonth||""),startDate:e.startDate||""});setEi(e.id);setSh(true)}}>✏️</button><button style={B(T.rd,false,"sm")} onClick={()=>{if(window.confirm("⚠️ أرشفة "+e.name+"؟\nسيتم نقله إلى الأرشيف مع الاحتفاظ بكل بياناته.\n(استخدم «حذف نهائي» من الأرشيف لإزالته نهائياً)")){up(d=>{if(!d.archivedEmployees)d.archivedEmployees=[];d.archivedEmployees.push({...e,_archivedAt:new Date().toISOString()});d.employees=d.employees.filter(x=>x.id!==e.id)});addLog("أرشفة موظف",e.name);nt("تم أرشفة "+e.name+" 📦")}}}>📦</button></div></td></tr>)}</tbody></table></div>}</div>};
 return <div>
 <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:16,flexWrap:"wrap",gap:10}}>
 <div><h1 style={{fontSize:26,fontWeight:800,marginBottom:6}}>الموظفون</h1></div>
@@ -1052,7 +1053,7 @@ return <div>
 <h3 style={{fontSize:20,fontWeight:800,marginBottom:22}}>{ei?"✏️":"➕"} موظف</h3>
 <div style={{marginBottom:18}}><label style={L}>الاسم *</label><input style={I} value={fm.name} onChange={e=>setFm({...fm,name:e.target.value})}/></div><div style={{marginBottom:18}}><label style={L}>📅 تاريخ الانضمام</label><input type="date" style={I} value={fm.startDate} onChange={e=>setFm({...fm,startDate:e.target.value})}/></div>
 <div style={{marginBottom:18}}><div style={{display:"flex",gap:12}}><button style={{...B(T.pr,fm.type!=="salary"),flex:1,padding:"14px"}} onClick={()=>setFm({...fm,type:"salary"})}>💼 راتب</button><button style={{...B(T.og,fm.type!=="hourly"),flex:1,padding:"14px"}} onClick={()=>setFm({...fm,type:"hourly"})}>⏰ ساعة</button></div></div>
-{fm.type==="salary"?<div style={{background:T.pr+"08",borderRadius:12,padding:18,marginBottom:18}}><div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:16}}><div><label style={L}>الراتب</label><input type="number" style={I} value={fm.baseSalary} onChange={e=>setFm({...fm,baseSalary:e.target.value})}/></div><div><label style={L}>ساعات/يوم</label><input type="number" style={I} value={fm.hoursPerDay} onChange={e=>setFm({...fm,hoursPerDay:e.target.value})}/></div></div><div style={{marginTop:14,paddingTop:14,borderTop:"1px solid "+T.bd+"40"}}><label style={{...L,color:T.og}}>⚡ سعر الساعة الإضافية (يدوي)</label><input type="number" step="0.01" style={{...I,borderColor:T.og+"60"}} value={fm.overtimeRate} onChange={e=>setFm({...fm,overtimeRate:e.target.value})} placeholder="اتركه فارغاً لاستخدام المعادلة التلقائية"/><p style={{fontSize:11,color:T.tm,marginTop:5}}>💡 إذا تُرك فارغاً سيُحسب تلقائياً: (الراتب ÷ أيام الشهر ÷ ساعات/يوم) × المضاعف — وإذا أُدخل يُطبّق مباشرةً على كل ساعة إضافية بما فيها الجمعة</p></div></div>
+{fm.type==="salary"?<div style={{background:T.pr+"08",borderRadius:12,padding:18,marginBottom:18}}><div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:16}}><div><label style={L}>الراتب</label><input type="number" style={I} value={fm.baseSalary} onChange={e=>setFm({...fm,baseSalary:e.target.value})}/></div><div><label style={L}>ساعات/يوم</label><input type="number" style={I} value={fm.hoursPerDay} onChange={e=>setFm({...fm,hoursPerDay:e.target.value})}/></div><div><label style={{...L,color:T.pr}}>📆 أيام الشهر</label><input type="number" min="20" max="31" style={{...I,borderColor:T.pr+"60"}} value={fm.daysPerMonth} onChange={e=>setFm({...fm,daysPerMonth:e.target.value})} placeholder={String(mDays||30)}/><p style={{fontSize:10,color:T.tm,marginTop:3}}>فارغ = إعداد الشهر ({mDays||30})</p></div></div><div style={{marginTop:14,paddingTop:14,borderTop:"1px solid "+T.bd+"40"}}><label style={{...L,color:T.og}}>⚡ سعر الساعة الإضافية (يدوي)</label><input type="number" step="0.01" style={{...I,borderColor:T.og+"60"}} value={fm.overtimeRate} onChange={e=>setFm({...fm,overtimeRate:e.target.value})} placeholder="اتركه فارغاً لاستخدام المعادلة التلقائية"/><p style={{fontSize:11,color:T.tm,marginTop:5}}>💡 إذا تُرك فارغاً سيُحسب تلقائياً: (الراتب ÷ أيام الشهر ÷ ساعات/يوم) × المضاعف — وإذا أُدخل يُطبّق مباشرةً على كل ساعة إضافية بما فيها الجمعة</p></div></div>
 :<div style={{background:T.og+"08",borderRadius:12,padding:18,marginBottom:18}}><label style={L}>سعر الساعة</label><input type="number" style={I} value={fm.hourlyRate} onChange={e=>setFm({...fm,hourlyRate:e.target.value})}/></div>}
 <div style={{display:"flex",gap:12,marginTop:22}}><button style={B(T.pr,false,"lg")} onClick={doSave}>💾 {ei?"تحديث":"إضافة"}</button><button style={B(T.tm,true)} onClick={cls}>إلغاء</button></div>
 </div></div>}
