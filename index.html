@@ -414,8 +414,9 @@ const snap=recs.length>0&&recs[0]._snap?recs[0]._snap:null;
 const effSalary=snap?.baseSalary??emp.baseSalary;
 const effHPD=snap?.hoursPerDay??emp.hoursPerDay??8;
 const effOTRate=snap?.overtimeRate??emp.overtimeRate;
-// أيام الشهر — خاص بكل شهر على حدة
-const dr=effSalary/(mDays||30);
+// أيام الشهر: الموظف أولاً (_snap أو إعداده) ← ثم mDays الشهر ← ثم 30
+const effDays=(snap?.daysPerMonth&&snap.daysPerMonth>0?snap.daysPerMonth:null)??(emp.daysPerMonth&&emp.daysPerMonth>0?emp.daysPerMonth:null)??mDays??30;
+const dr=effSalary/(effDays||30);
 const hr=dr/(effHPD||8);
 const otHr=effOTRate&&effOTRate>0?effOTRate:rn(hr*(cfg.overtimeMultiplier||1.5));
 // ── حساب أيام الإجازة — paid/unpaid محفوظة في السجل وقت التسجيل ──
@@ -556,7 +557,7 @@ const doFinalSave=()=>{
   const isFri=isFriForEmp(emp,fm.date,cfg);
   // حفظ لقطة الأسعار وقت التسجيل — لمنع تأثير تغيير الراتب على الأشهر السابقة
   const rateSnap=emp.type==="salary"
-    ?{baseSalary:emp.baseSalary,overtimeRate:emp.overtimeRate,hoursPerDay:emp.hoursPerDay}
+    ?{baseSalary:emp.baseSalary,overtimeRate:emp.overtimeRate,hoursPerDay:emp.hoursPerDay,daysPerMonth:emp.daysPerMonth||0}
     :{hourlyRate:emp.hourlyRate};
   up(d=>{let r;if(emp.type==="salary"){if(isFri){const fh=fm.status==="absent"?-1:(fm.friHours===""?emp.hoursPerDay||8:Number(fm.friHours));r={id:ei||gid(),employeeId:fm.employeeId,date:fm.date,projectId:fm.projectId,status:fm.status==="absent"?"fri_absent":"friday",overtime:0,hours:0,baseHours:0,friHours:fh<0?0:fh,_snap:rateSnap}}else if(fm.status==="leave"){r={id:ei||gid(),employeeId:fm.employeeId,date:fm.date,projectId:fm.projectId,status:"leave",overtime:0,hours:emp.hoursPerDay||8,baseHours:emp.hoursPerDay||8,friHours:0,_snap:rateSnap}}else{r={id:ei||gid(),employeeId:fm.employeeId,date:fm.date,projectId:fm.projectId,status:fm.status,overtime:fm.status==="present"?Number(fm.overtime)||0:0,hours:emp.hoursPerDay||8,baseHours:emp.hoursPerDay||8,friHours:0,_snap:rateSnap}}}else{r={id:ei||gid(),employeeId:fm.employeeId,date:fm.date,projectId:fm.projectId,status:"present",overtime:0,hours:Number(fm.hours)||0,baseHours:0,friHours:0,_snap:rateSnap}}if(ei){const i=d.attendance.findIndex(a=>a.id===ei);if(i>=0)d.attendance[i]=r}else d.attendance.push(r)});
   addLog(ei?"تعديل دوام":"إضافة دوام",emp.name+" — "+fd(fm.date));
